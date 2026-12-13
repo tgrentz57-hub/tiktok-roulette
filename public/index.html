@@ -1,0 +1,593 @@
+
+
+<!DOCTYPE html>
+
+<html lang="fr">
+
+<head>
+
+<meta charset="utf-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+<title>Roue Live</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+
+<style>
+
+:root {
+
+--noir:#0e0b09;
+
+--brun:#1f1611;
+
+--orange:#ff7a1a;
+
+--rouge:#e5251b;
+
+--ambre:#ffb347;
+
+--creme:#fff0dc;
+
+--gris:#a89888;
+
+}
+
+*{box-sizing:border-box}
+
+html,body{margin:0;min-height:100%;background:var(--noir);color:var(--creme);font-family:Inter,system-ui,sans-serif}
+
+body{padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+
+.stage{position:relative;display:flex;flex-direction:column;align-items:center;padding-top:18px}
+
+.wheel-wrap{position:relative;width:min(92vw,520px);aspect-ratio:1}
+
+canvas{width:100%;height:100%;display:block}
+
+.pointer{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;z-index:2;border-left:20px solid transparent;border-right:20px solid transparent;border-top:40px solid var(--creme);filter:drop-shadow(0 3px 0 var(--rouge))}
+
+.result{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:3;pointer-events:none}
+
+.result>div{background:var(--noir);border:4px solid var(--orange);border-radius:18px;padding:18px 26px;text-align:center;max-width:80%;opacity:0;transform:scale(.85);transition:opacity .2s,transform .2s}
+
+.result.show>div{opacity:1;transform:scale(1)}
+
+.result .gagne{font-family:Anton,Impact,sans-serif;font-size:clamp(32px,9vw,56px);line-height:1.05;color:var(--orange);word-break:break-word}
+
+.result .de{margin-top:6px;color:var(--gris);font-size:15px}
+
+.queue{min-height:22px;margin-top:10px;color:var(--gris);font-size:14px}
+
+.panel{margin-top:18px;background:var(--brun);border-radius:14px;padding:16px}
+
+.panel h2{font-family:Anton,Impact,sans-serif;font-weight:400;font-size:22px;margin:0 0 10px;letter-spacing:.02em}
+
+label{display:block;font-size:14px;color:var(--gris);margin:12px 0 4px}
+
+input[type=text],input[type=number],textarea{width:100%;padding:12px;border-radius:10px;border:2px solid #3a2a20;background:var(--noir);color:var(--creme);font:inherit;font-size:16px}
+
+textarea{min-height:150px;resize:vertical;line-height:1.5}
+
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:3px solid var(--ambre);outline-offset:2px}
+
+.row{display:flex;gap:10px}
+
+.row>*{flex:1}
+
+.check{display:flex;align-items:center;gap:10px;margin-top:14px;color:var(--creme);font-size:15px}
+
+.check input{width:20px;height:20px;accent-color:var(--orange)}
+
+button{font:inherit;font-weight:600;font-size:16px;padding:13px 16px;border-radius:10px;border:0;cursor:pointer;background:var(--orange);color:var(--noir)}
+
+button.second{background:transparent;color:var(--creme);border:2px solid #5a4636}
+
+button:active{transform:translateY(1px)}
+
+button:disabled{opacity:.5}
+
+.status{margin-top:12px;font-size:14px;padding:10px 12px;border-radius:10px;background:var(--noir);color:var(--gris)}
+
+.status.connected{color:#7ee08a}
+
+.status.waiting{color:var(--ambre)}
+
+.status.error{color:#ff7b72}
+
+.actions{display:flex;gap:10px;margin-top:14px}
+
+.actions>*{flex:1}
+
+body.capture .panel,body.capture .queue{display:none}
+
+body.capture{padding-bottom:0}
+
+.exit-capture{display:none;position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:5;opacity:.35;padding:8px 12px;font-size:13px}
+
+body.capture .exit-capture{display:block}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="stage">
+
+<div class="wheel-wrap">
+
+<div class="pointer"></div>
+
+<canvas id="wheel" aria-label="Roue des cadeaux"></canvas>
+
+<div class="result" id="result" aria-live="polite">
+
+<div><div class="gagne" id="gagne"></div><div class="de" id="de"></div></div>
+
+</div>
+
+</div>
+
+<div class="queue" id="queue"></div>
+
+</div>
+
+<section class="panel">
+
+<h2>Connexion au live</h2>
+
+<label for="user">Ton pseudo TikTok (sans mot de passe)</label>
+
+<div class="row">
+
+<input type="text" id="user" placeholder="@tonpseudo" autocapitalize="none" autocomplete="off" spellcheck="false">
+
+<button id="connect" style="flex:0 0 auto">Connecter</button>
+
+</div>
+
+<div class="status" id="status">Pas connecté.</div>
+
+</section>
+
+<section class="panel">
+
+<h2>Cases de la roue</h2>
+
+<label for="segments">Une case par ligne</label>
+
+<textarea id="segments" spellcheck="false"></textarea>
+
+<label class="check" style="margin-top:12px"><input type="checkbox" id="removeWinner"> Retirer la case après chaque tirage</label>
+
+</section>
+
+<section class="panel">
+
+<h2>Quels cadeaux font tourner la roue ?</h2>
+
+<div class="row">
+
+<div>
+
+<label for="minDiamonds">Valeur minimum (diamants)</label>
+
+<input type="number" id="minDiamonds" min="0" value="1" inputmode="numeric">
+
+</div>
+
+<div>
+
+<label for="giftName">Nom du cadeau</label>
+
+<input type="text" id="giftName" placeholder="Rose (vide = tous)" autocomplete="off">
+
+</div>
+
+</div>
+
+<div class="actions">
+
+<button class="second" id="test">Tester la roue</button>
+
+<button id="captureBtn">Mode capture</button>
+
+</div>
+
+</section>
+
+<button class="second exit-capture" id="exitCapture">Quitter la capture</button>
+
+<script>
+
+(() => {
+
+const $ = (id) => document.getElementById(id);
+
+const canvas = $('wheel');
+
+const ctx = canvas.getContext('2d');
+
+const COLORS = ['#ff7a1a','#e5251b','#2a1b13','#ffb347'];
+
+const TEXT_ON = ['#0e0b09','#fff0dc','#fff0dc','#0e0b09'];
+
+const DEFAULTS = ['1 minute de jeu','Défi gage','Shoutout','Dessin en live','Question perso','Rejoue !'];
+
+const store = {
+
+get(k,d){try{const v=localStorage.getItem('roue:'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
+
+set(k,v){try{localStorage.setItem('roue:'+k,JSON.stringify(v))}catch(e){}}
+
+};
+
+let segments=store.get('segments',DEFAULTS);
+
+let rotation=-Math.PI/2;
+
+let spinning=false;
+
+const queue=[];
+
+$('segments').value=segments.join('\n');
+
+$('user').value=store.get('user','');
+
+$('minDiamonds').value=store.get('minDiamonds',1);
+
+$('giftName').value=store.get('giftName','');
+
+$('removeWinner').checked=store.get('removeWinner',false);
+
+function resize(){
+
+const size=canvas.getBoundingClientRect().width;
+
+const dpr=window.devicePixelRatio||1;
+
+canvas.width=Math.round(size*dpr);
+
+canvas.height=Math.round(size*dpr);
+
+draw();
+
+}
+
+function draw(){
+
+const W=canvas.width,c=W/2,r=c-W*.02;
+
+ctx.clearRect(0,0,W,W);
+
+const n=segments.length;
+
+if(!n){
+
+ctx.fillStyle='#fff0dc';
+
+ctx.font=`${W*.05}px Inter,sans-serif`;
+
+ctx.textAlign='center';
+
+ctx.fillText('Ajoute des cases',c,c);
+
+return;
+
+}
+
+const arc=Math.PI*2/n;
+
+for(let i=0;i<n;i++){
+
+const a0=rotation+i*arc;
+
+ctx.beginPath();
+
+ctx.moveTo(c,c);
+
+ctx.arc(c,c,r,a0,a0+arc);
+
+ctx.closePath();
+
+ctx.fillStyle=COLORS[i%COLORS.length];
+
+if(n%COLORS.length===1&&i===n-1)ctx.fillStyle='#ff4d2e';
+
+ctx.fill();
+
+ctx.lineWidth=W*.006;
+
+ctx.strokeStyle='#0e0b09';
+
+ctx.stroke();
+
+ctx.save();
+
+ctx.translate(c,c);
+
+ctx.rotate(a0+arc/2);
+
+ctx.textAlign='right';
+
+ctx.textBaseline='middle';
+
+ctx.fillStyle=(n%COLORS.length===1&&i===n-1)?'#0e0b09':TEXT_ON[i%COLORS.length];
+
+let label=segments[i];
+
+let fs=Math.min(W*.075,(r*arc)*.55);
+
+const maxW=r*.68;
+
+ctx.font=`${fs}px Anton,Impact,sans-serif`;
+
+while(ctx.measureText(label).width>maxW&&fs>W*.03){
+
+fs*=.92;
+
+ctx.font=`${fs}px Anton,Impact,sans-serif`;
+
+}
+
+while(ctx.measureText(label).width>maxW&&label.length>3)label=label.slice(0,-2);
+
+if(label!==segments[i])label=label.trimEnd()+'…';
+
+ctx.fillText(label,r*.92,0);
+
+ctx.restore();
+
+}
+
+ctx.beginPath();
+
+ctx.arc(c,c,W*.045,0,Math.PI*2);
+
+ctx.fillStyle='#0e0b09';
+
+ctx.fill();
+
+ctx.lineWidth=W*.012;
+
+ctx.strokeStyle='#fff0dc';
+
+ctx.stroke();
+
+ctx.beginPath();
+
+ctx.arc(c,c,r,0,Math.PI*2);
+
+ctx.lineWidth=W*.014;
+
+ctx.strokeStyle='#fff0dc';
+
+ctx.stroke();
+
+}
+
+const TAU=Math.PI*2;
+
+const easeOut=(t)=>1-Math.pow(1-t,4);
+
+const mod=(a,m)=>((a%m)+m)%m;
+
+function spin(giver,giftLabel){
+
+const n=segments.length;
+
+if(!n)return;
+
+spinning=true;
+
+updateQueue();
+
+hideResult();
+
+const arc=TAU/n;
+
+const idx=Math.floor(Math.random()*n);
+
+const jitter=(Math.random()-.5)*arc*.7;
+
+const targetMod=mod(-Math.PI/2-(idx+.5)*arc+jitter,TAU);
+
+const delta=mod(targetMod-mod(rotation,TAU),TAU);
+
+const turns=5+Math.floor(Math.random()*3);
+
+const start=rotation,total=turns*TAU+delta;
+
+const duration=5200+Math.random()*1200;
+
+const t0=performance.now();
+
+(function frame(now){
+
+const t=Math.min(1,(now-t0)/duration);
+
+rotation=start+total*easeOut(t);
+
+draw();
+
+if(t<1)return requestAnimationFrame(frame);
+
+rotation=mod(rotation,TAU);
+
+finish(idx,giver,giftLabel);
+
+})(t0);
+
+}
+
+function finish(idx,giver,giftLabel){
+
+const won=segments[idx];
+
+showResult(won,giver?`${giver} · ${giftLabel}`:'');
+
+setTimeout(()=>{
+
+hideResult();
+
+if($('removeWinner').checked&&segments.length>1){
+
+segments.splice(idx,1);
+
+$('segments').value=segments.join('\n');
+
+store.set('segments',segments);
+
+draw();
+
+}
+
+spinning=false;
+
+next();
+
+},4500);
+
+}
+
+function next(){
+
+updateQueue();
+
+if(spinning||!queue.length)return;
+
+const g=queue.shift();
+
+spin(g.user,g.label);
+
+}
+
+function updateQueue(){
+
+$('queue').textContent=queue.length?`${queue.length} tirage${queue.length>1?'s':''} en attente`:'';
+
+}
+
+function showResult(text,from){
+
+$('gagne').textContent=text;
+
+$('de').textContent=from;
+
+$('result').classList.add('show');
+
+}
+
+function hideResult(){
+
+$('result').classList.remove('show');
+
+}
+
+function onGift(g){
+
+const min=Number($('minDiamonds').value)||0;
+
+const name=$('giftName').value.trim().toLowerCase();
+
+if(g.diamonds*(g.count||1)<min&&g.diamonds<min)return;
+
+if(name&&!String(g.giftName).toLowerCase().includes(name))return;
+
+queue.push({user:g.user,label:g.giftName});
+
+next();
+
+}
+
+let es=null;
+
+function setStatus(cls,text){
+
+const s=$('status');
+
+s.className='status '+cls;
+
+s.textContent=text;
+
+}
+
+function connect(){
+
+const user=$('user').value.trim().replace(/^@/,'');
+
+if(!/^[A-Za-z0-9._]{2,24}$/.test(user)){
+
+setStatus('error','Pseudo TikTok invalide. Exemple : @tonpseudo');
+
+return;
+
+}
+
+store.set('user','@'+user);
+
+if(es)es.close();
+
+setStatus('','Connexion…');
+
+es=new EventSource('/events?user='+encodeURIComponent(user));
+
+es.addEventListener('status',(e)=>{
+
+const d=JSON.parse(e.data);
+
+setStatus(d.state==='connected'?'connected':d.state==='waiting'?'waiting':'',d.message);
+
+});
+
+es.addEventListener('gift',(e)=>onGift(JSON.parse(e.data)));
+
+es.onerror=()=>setStatus('waiting','Connexion au serveur perdue. Nouvel essai…');
+
+}
+
+$('connect').addEventListener('click',connect);
+
+$('user').addEventListener('keydown',(e)=>{if(e.key==='Enter')connect()});
+
+$('segments').addEventListener('input',()=>{
+
+segments=$('segments').value.split('\n').map(s=>s.trim()).filter(Boolean);
+
+store.set('segments',segments);
+
+draw();
+
+});
+
+['minDiamonds','giftName'].forEach(id=>$ (id).addEventListener('input',()=>store.set(id,$(id).value)));
+
+$('removeWinner').addEventListener('change',()=>store.set('removeWinner',$('removeWinner').checked));
+
+$('test').addEventListener('click',()=>{queue.push({user:'Test',label:'Rose'});next()});
+
+$('captureBtn').addEventListener('click',()=>document.body.classList.add('capture'));
+
+$('exitCapture').addEventListener('click',()=>document.body.classList.remove('capture'));
+
+window.addEventListener('resize',resize);
+
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(draw);
+
+resize();
+
+if($('user').value)connect();
+
+})();
+
+</script>
+
+</body>
+
+</html>
